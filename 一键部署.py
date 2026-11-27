@@ -229,12 +229,12 @@ def main():
 
     router_host = os.environ.get("ROUTER_IP", "").strip()
     if not router_host:
-        router_host = input("\n[?] 请输入路由器 IP [默认 192.168.1.2]: ").strip() or "192.168.1.2"
+        router_host = input("\n[?] 请输入路由器 IP [默认 192.168.5.1]: ").strip() or "192.168.5.1"
 
     telnet_user = os.environ.get("TELNET_USER", "root").strip()
     telnet_pwd = os.environ.get("TELNET_PWD", "").strip()
     if not telnet_pwd:
-        telnet_pwd = getpass.getpass(f"[?] 请输入路由器 Telnet ({telnet_user}) 密码 [默认 Z.123456z]: ") or "Z.123456z"
+        telnet_pwd = getpass.getpass(f"[?] 请输入路由器 Telnet ({telnet_user}) 密码 [默认 admin]: ") or "admin"
 
     lan_ip = get_lan_ip_for_target(router_host)
     print(f"\n[*] 本机识别局域网 IP: {lan_ip}")
