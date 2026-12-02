@@ -77,14 +77,15 @@ flowchart TD
 1. **彻底规避容器隔离陷阱**：
    原厂「节点小宝」运行在独立 LXC 容器内（独立 Mount Namespace），容器内的挂载对宿主机的 `httpd` 隐形，导致重启后前端 UI 补丁必然回弹。而「玩辰插件」（`owdpts`）的守护进程 `owdplugind`（PID 1894，PPID 825）**直接运行在宿主机的全局根命名空间**中，具备执行全局 `mount --bind` 与配置 `iptables`/`ip6tables` 的最高特权。
 2. **「插件开关」三合一原生联动**：
-   将原厂 Tab 2 改造成**「插件开关」**，内部拆分出三个独立开关并由 `:4022` 宿主 API 统一持久化与实时热切换：
+   将原厂后台 Tab 2 改造成**「插件开关」**（Element UI 原生配色、黑色提示文本与模块分割线），内部拆分出三个独立开关并由 `:4022` 宿主 API 统一持久化与实时热切换：
    - **IPTV**：控制播放列表、EPG 与 RTSP/UDP 组播代理启停，开启后提供设置页面直达链接；
-   - **SmartDNS**：控制 `smartdns`（`:6053` UDP+TCP 监听，多上游 UDP/DoT 测速优选）及 `br0` DNS 透明重定向（含 `ip6tables` 快速 REJECT 防 IPv6 DNS 绕过），关闭时自动还原原厂 `dnsmasq` 解析；
-   - **anti-AD**：控制是否加载 ~10 万条 anti-AD 广告拦截规则（`anti-ad-for-smartdns.conf`），开关下方直接支持自定义并保存 2 个规则订阅链接（主用/备用），支持界面手动一键更新及 24 小时后台自动刷新。
-3. **版本防覆盖锁（Version Locking）**：
-   固件开机时会自动检测 `/owdptsplugin/bin/owdpts/bin/.version` 是否小于 `/etc/owdpts/bin/.version`（2.3.16）。我们将持久化分区内的版本号锁定为 `99.99.99`，原厂开机解包逻辑自动判定为“最新”，**彻底终身杜绝原厂固件解包覆盖自定义脚本**。
+   - **SmartDNS**：控制 `smartdns`（`:6053` UDP + TCP 监听，并发测速优选 `223.5.5.5` / `119.29.29.29` / `114.114.114.114` 与 DoT `223.6.6.6` / `1.12.12.12`）及 `br0:53` DNS 透明重定向（含 `ip6tables` 快速 REJECT 防 IPv6 DNS 绕过），关闭时自动清理规则并还原原厂 `dnsmasq`；
+   - **anti-AD**：控制是否加载 ~10 万条中文区/电视盒子/App 去广告规则（`anti-ad-for-smartdns.conf`，仅支持 SmartDNS `address /domain/...` 格式）；开关下方内置**规则链接 1（主用）** 与 **规则链接 2（备用）** 编辑框，采用主备容灾机制（链接 1 失效或超时时自动切换链接 2，不会合并叠加；留空链接 2 可使用单链接），支持一键更新及 24 小时后台自动刷新。
+3. **版本防覆盖锁 & 开机 PPPoE 快速自愈**：
+   - 固件开机时会检测 `/owdptsplugin/bin/owdpts/bin/.version` 是否小于 `/etc/owdpts/bin/.version`（`2.3.16`）。我们将持久化分区内的版本号锁定为 `99.99.99`，原厂开机解包逻辑自动判定为最新，**彻底终身杜绝原厂固件解包覆盖自定义脚本**；
+   - 针对刚通电开机时 WAN 口 PPPoE 尚未拨通的情况，守护进程 `/status/smartdns/guard.sh`（单实例防重入）会以 **20 秒间隔快速重试拉取 anti-AD 规则**直至成功加载，随后转为每 60 秒巡检一次服务与防火墙规则、每 24 小时自动更新一次规则。
 4. **安全持久化与零闪存磨损架构**：
-   - `/status`（MTD11，5MB JFFS2 rw）：存放 `gd-iptv-panel`（548KB）、压缩版 `smartdns.gz`（~2.1MB）、`smartdns.conf`、控制脚本及 `index_patched.html`；
+   - `/status`（MTD11，5MB JFFS2 rw）：存放 `gd-iptv-panel`（~569KB UPX）、压缩版 `smartdns.gz`（~2.13MB）、`smartdns.conf`、控制脚本及 `index_patched.html`；
    - `/owdptsplugin/bin`（MTD10，640KB JFFS2 rw）：存放宿主自启与守护脚本；
    - `/tmp` 与 `/var/tmp`（tmpfs 内存盘）：`smartdns` 解压运行时程序、约 3MB 的 `anti-ad.conf` 规则、日志与 PID 全部落在内存盘，**实现日常运行对 NAND Flash 零写入磨损**。
 5. **互不干扰的三权分立**：
@@ -97,13 +98,22 @@ flowchart TD
 #### 2. 一键极速部署步骤
 
 1. 在电脑端直接双击运行 `一键部署.bat`（或 `python 一键部署.py`）；
-2. 脚本将自动获取最新 ARM64 二进制与 SmartDNS，连接路由器 Telnet 完成下发、MD5 完整性校验、持久化写入与宿主守护链绑定；
+2. 脚本将自动获取最新 ARM64 二进制（`gd-iptv-panel-linux-arm64-upx`）与最新 `smartdns-aarch64`（内置 `gh-proxy.com` 镜像回退），连接路由器 Telnet 完成下发、MD5 完整性校验、持久化写入与宿主守护链绑定；
 3. 部署完成后，打开路由器管理页面（应用 -> 插件 -> **插件开关**），即可独立控制 **IPTV**、**SmartDNS** 与 **anti-AD** 三个开关。
 
 #### 3. 路由器固件重置后的快速恢复
 
 - 第一步：登录路由器后台「系统管理」->「备份与恢复」->「恢复配置」，上传包含 Telnet 激活的配置备份包（`config.bin`），等待 1 分钟重启；
-- 第二步：双击运行 `一键部署.bat`，脚本将自动完成全套服务的全自动复原与固化！
+- 第二步：双击运行 `一键部署.bat`，脚本将自动完成全套服务的全自动复原与固化（若 `/status/iptv/config.json` 仍存在则自动保留原有业务配置）。
+
+#### 4. 生效验证与旁路由分流说明
+
+- **SmartDNS 生效验证**：
+  - 点击界面内的「网易 DNS 检测」或「DNSLeakTest」，或终端连续两次执行 `nslookup www.baidu.com`（命中缓存后延迟降至 1~2ms）；
+  - 路由器终端执行 `iptables -t nat -L PREROUTING -n -v` 可实时观察 `br0 dpt:53 -> redir ports 6053` 命中包数与字节数。
+- **anti-AD 拦截验证**：
+  - 终端执行 `nslookup ad.doubleclick.net`，返回找不到主机（`NXDOMAIN` / `rcode=3`）即拦截生效；界面亦提供广告拦截测试站快捷入口。
+  - **旁路由环境提示**：anti-AD 专注中文区、国内 App 与电视盒子广告屏蔽。若局域网存在旁路由将境外域名分流给代理 DNS（如 `1.1.1.1`），则国内直连设备/域名走主路由 `192.168.1.2`（享受 SmartDNS + anti-AD），境外域名将由旁路由规则各自处理。
 
 ---
 
