@@ -209,6 +209,18 @@ a, a:hover, a:focus, .el-menu-item, .el-menu-item * {
       '</div>';
 
     var rowSd = createSwitchRow('sw-smartdns', 'SmartDNS', 'hint-smartdns', '');
+    var rowSdTip = document.createElement('div');
+    rowSdTip.className = 'el-form-item';
+    rowSdTip.id = 'row-smartdns-tip';
+    rowSdTip.style.marginTop = '-10px';
+    rowSdTip.innerHTML =
+      '<div class="el-form-item__content">' +
+        '<div style="font-size:12px;color:#909399;line-height:1.6;">' +
+          '<div>说明：自动接管局域网设备 DNS（:53 → :6053），多路并发测速优选阿里/腾讯/114 上游并缓存加速；关闭即恢复原厂 DNS。</div>' +
+          '<div>生效验证：访问 <a class="text-blue text-href" href="https://nstool.netease.com/" target="_blank">网易 DNS 检测</a> 或 <a class="text-blue text-href" href="https://www.dnsleaktest.com/" target="_blank">DNSLeakTest</a>，若出口 DNS 出现阿里/腾讯等公共节点（非仅本地运营商 DNS）即已生效；或连续两次执行 <code>nslookup www.baidu.com</code> 延迟降至 1~2ms。</div>' +
+        '</div>' +
+      '</div>';
+
     var rowAd = createSwitchRow(
       'sw-antiad',
       'anti-AD',
@@ -225,15 +237,19 @@ a, a:hover, a:focus, .el-menu-item, .el-menu-item * {
           '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">' +
             '<span style="font-size:12px;color:#606266;white-space:nowrap;min-width:56px;">规则链接 1</span>' +
             '<div class="el-input el-input--small" style="flex:1;">' +
-              '<input id="inp-antiad-url1" type="text" autocomplete="off" placeholder="主用 anti-AD 规则链接" class="el-input__inner" style="height:30px;line-height:30px;font-size:12px;">' +
+              '<input id="inp-antiad-url1" type="text" autocomplete="off" placeholder="主用 anti-AD 规则链接（SmartDNS 格式）" class="el-input__inner" style="height:30px;line-height:30px;font-size:12px;">' +
             '</div>' +
           '</div>' +
           '<div style="display:flex;align-items:center;gap:8px;">' +
             '<span style="font-size:12px;color:#606266;white-space:nowrap;min-width:56px;">规则链接 2</span>' +
             '<div class="el-input el-input--small" style="flex:1;">' +
-              '<input id="inp-antiad-url2" type="text" autocomplete="off" placeholder="备用 anti-AD 规则链接" class="el-input__inner" style="height:30px;line-height:30px;font-size:12px;">' +
+              '<input id="inp-antiad-url2" type="text" autocomplete="off" placeholder="备用镜像链接（链接 1 失效时自动回退，可留空）" class="el-input__inner" style="height:30px;line-height:30px;font-size:12px;">' +
             '</div>' +
           '</div>' +
+        '</div>' +
+        '<div style="font-size:12px;color:#909399;line-height:1.6;margin-top:6px;">' +
+          '<div>说明：规则链接 1（主用）与规则链接 2（备用）需为 SmartDNS 格式（<code>address /domain/...</code>），二者互为主备容灾（不会合并叠加）；链接 1 失效或超时时自动切换链接 2。修改后点击「提交」或「立即更新规则」保存生效，后台每 24 小时自动更新。</div>' +
+          '<div>拦截验证：访问 <a class="text-blue text-href" href="https://adblock.turtlecute.org/" target="_blank">广告拦截测试站</a>，或终端执行 <code>nslookup ad.doubleclick.net</code> 返回找不到主机（NXDOMAIN）即已生效。</div>' +
         '</div>' +
       '</div>';
 
@@ -245,6 +261,7 @@ a, a:hover, a:focus, .el-menu-item, .el-menu-item * {
     box.appendChild(rowIptv);
     box.appendChild(rowIptvAlert);
     box.appendChild(rowSd);
+    box.appendChild(rowSdTip);
     box.appendChild(rowAd);
     box.appendChild(rowAdUrls);
     box.appendChild(msgRow);
