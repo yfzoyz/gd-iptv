@@ -199,7 +199,7 @@ a, a:hover, a:focus, .el-menu-item, .el-menu-item * {
         '<div role="alert" class="el-alert el-alert--warning is-light">' +
           '<i class="el-alert__icon el-icon-warning"></i>' +
           '<div class="el-alert__content">' +
-            '<span class="el-alert__title">' +
+            '<span class="el-alert__title" style="color:#222222;">' +
               '<span>已开启 IPTV，请点击链接：</span>' +
               '<a id="iptv-portal-link" class="text-blue text-href" href="' + API_BASE + '" target="_blank">IPTV设置页面</a>' +
               '<span> 进入 IPTV 设置页面。</span>' +
@@ -207,6 +207,9 @@ a, a:hover, a:focus, .el-menu-item, .el-menu-item * {
           '</div>' +
         '</div>' +
       '</div>';
+
+    var div1 = document.createElement('div');
+    div1.style.cssText = 'height:1px;background:#ebeef5;margin:18px 0;';
 
     var rowSd = createSwitchRow('sw-smartdns', 'SmartDNS', 'hint-smartdns', '');
     var rowSdTip = document.createElement('div');
@@ -221,6 +224,9 @@ a, a:hover, a:focus, .el-menu-item, .el-menu-item * {
         '</div>' +
       '</div>';
 
+    var div2 = document.createElement('div');
+    div2.style.cssText = 'height:1px;background:#ebeef5;margin:18px 0;';
+
     var rowAd = createSwitchRow(
       'sw-antiad',
       'anti-AD',
@@ -233,21 +239,21 @@ a, a:hover, a:focus, .el-menu-item, .el-menu-item * {
     rowAdUrls.id = 'row-antiad-urls';
     rowAdUrls.innerHTML =
       '<div class="el-form-item__content">' +
-        '<div role="alert" class="el-alert el-alert--info is-light" style="display:block;padding:10px 14px;background:#f4f8ff;border:1px solid #d9ecff;">' +
+        '<div role="alert" class="el-alert el-alert--warning is-light" style="display:block;padding:12px 16px;">' +
           '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">' +
-            '<span style="font-size:12px;color:#606266;white-space:nowrap;min-width:56px;">规则链接 1</span>' +
+            '<span style="font-size:12px;color:#222222;white-space:nowrap;min-width:56px;">规则链接 1</span>' +
             '<div class="el-input el-input--small" style="flex:1;">' +
-              '<input id="inp-antiad-url1" type="text" autocomplete="off" placeholder="主用 anti-AD 规则链接（SmartDNS 格式）" class="el-input__inner" style="height:30px;line-height:30px;font-size:12px;">' +
+              '<input id="inp-antiad-url1" type="text" autocomplete="off" placeholder="主用 anti-AD 规则链接（SmartDNS 格式）" class="el-input__inner" style="height:30px;line-height:30px;font-size:12px;background:#ffffff;border-color:#c6e2ff;color:#222222;">' +
             '</div>' +
           '</div>' +
           '<div style="display:flex;align-items:center;gap:8px;">' +
-            '<span style="font-size:12px;color:#606266;white-space:nowrap;min-width:56px;">规则链接 2</span>' +
+            '<span style="font-size:12px;color:#222222;white-space:nowrap;min-width:56px;">规则链接 2</span>' +
             '<div class="el-input el-input--small" style="flex:1;">' +
-              '<input id="inp-antiad-url2" type="text" autocomplete="off" placeholder="备用镜像链接（链接 1 失效时自动回退，可留空）" class="el-input__inner" style="height:30px;line-height:30px;font-size:12px;">' +
+              '<input id="inp-antiad-url2" type="text" autocomplete="off" placeholder="备用镜像链接（链接 1 失效时自动回退，可留空）" class="el-input__inner" style="height:30px;line-height:30px;font-size:12px;background:#ffffff;border-color:#c6e2ff;color:#222222;">' +
             '</div>' +
           '</div>' +
         '</div>' +
-        '<div style="font-size:12px;color:#909399;line-height:1.6;margin-top:6px;">' +
+        '<div style="font-size:12px;color:#909399;line-height:1.6;margin-top:8px;">' +
           '<div>说明：规则链接 1（主用）与规则链接 2（备用）需为 SmartDNS 格式（<code>address /domain/...</code>），二者互为主备容灾（不会合并叠加）；链接 1 失效或超时时自动切换链接 2。修改后点击「提交」或「立即更新规则」保存生效，后台每 24 小时自动更新。</div>' +
           '<div>拦截验证：访问 <a class="text-blue text-href" href="https://adblock.turtlecute.org/" target="_blank">广告拦截测试站</a>，或终端执行 <code>nslookup ad.doubleclick.net</code> 返回找不到主机（NXDOMAIN）即已生效。</div>' +
         '</div>' +
@@ -260,8 +266,10 @@ a, a:hover, a:focus, .el-menu-item, .el-menu-item * {
 
     box.appendChild(rowIptv);
     box.appendChild(rowIptvAlert);
+    box.appendChild(div1);
     box.appendChild(rowSd);
     box.appendChild(rowSdTip);
+    box.appendChild(div2);
     box.appendChild(rowAd);
     box.appendChild(rowAdUrls);
     box.appendChild(msgRow);
