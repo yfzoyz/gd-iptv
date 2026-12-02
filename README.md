@@ -67,8 +67,8 @@ flowchart TD
 
     subgraph 原厂 Web 后台 Web Management UI
         MNT --> HTTPD["原厂 httpd 服务"]
-        HTTPD --> PANE1["选项卡 1: 网易 UU 插件 (100% 原厂未动)"]
         HTTPD --> PANE2["选项卡 2: 插件开关 (独立控制 IPTV / SmartDNS / anti-AD)"]
+        HTTPD --> PANE1["选项卡 1: 网易 UU 插件 (100% 原厂未动)"]
         HTTPD --> PANE3["选项卡 3: 节点小宝 (100% 原厂未动)"]
     end
 ```
