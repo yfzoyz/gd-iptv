@@ -46,7 +46,7 @@ curl -fsSL https://raw.githubusercontent.com/yfzoyz/gd-iptv/main/install.sh | sh
 
 ### 方式 B：ZXSLC SR6211 / 中兴 AX5400 Pro+ 路由器（ARM64 / Linux 4.1.25 / 宿主原生级自动化）
 
-针对中兴 AX5400 Pro+（ZXSLC SR6211），提供纯 Python 零依赖的 Windows **一键自动化部署程序（终极方案：宿主原生守护 · 复用玩辰插件通道）**：
+针对中兴 AX5400 Pro+（ZXSLC SR6211），提供纯 Python 零依赖的 Windows **一键自动化部署程序（终极方案：宿主原生守护 · 复用玩辰插件通道为「插件开关」，独立控制 IPTV + SmartDNS + anti-AD）**：
 
 #### 1. 核心架构与底层运行原理
 
@@ -60,38 +60,45 @@ flowchart TD
         OWD -->|"读取 QDCfg 表<br/>OwdptsplugindEnable=1"| VER{"版本比对<br/>.version=99.99.99 > 2.3.16"}
         VER -->|"阻断原厂覆写"| START["/owdptsplugin/bin/owdpts/start.sh"]
         START --> MNT["mount --bind /status/index_patched.html<br/>至 /kmodule/.../index.html"]
-        START --> IPTV["宿主机后台常驻<br/>/status/iptv/gd-iptv-panel :4022"]
+        START --> IPTV["宿主机常驻服务<br/>/status/iptv/gd-iptv-panel :4022"]
+        START --> SD["按开关配置解压至 /tmp/smartdns<br/>监听 :6053 + 加载 /var/tmp anti-AD 规则"]
+        SD --> FW["iptables :53 -> :6053 & ip6tables REJECT :53"]
     end
 
     subgraph 原厂 Web 后台 Web Management UI
         MNT --> HTTPD["原厂 httpd 服务"]
         HTTPD --> PANE1["选项卡 1: 网易 UU 插件 (100% 原厂未动)"]
+        HTTPD --> PANE2["选项卡 2: 插件开关 (独立控制 IPTV / SmartDNS / anti-AD)"]
         HTTPD --> PANE3["选项卡 3: 节点小宝 (100% 原厂未动)"]
-        HTTPD --> PANE2["选项卡 2: IPTV 插件 (原生开关控制启停 + 直达 4022)"]
     end
 ```
 
 ##### 原理解析要点：
 1. **彻底规避容器隔离陷阱**：
-   原厂「节点小宝」运行在独立 LXC 容器内（独立 Mount Namespace），容器内的挂载对宿主机的 `httpd` 隐形，导致重启后前端 UI 补丁必然回弹。而「玩辰插件」（`owdpts`）的守护进程 `owdplugind`（PID 1894，PPID 825）**直接运行在宿主机的全局根命名空间**中，具备执行全局 `mount --bind` 与宿主网络绑定的最高特权。
-2. **版本防覆盖锁（Version Locking）**：
+   原厂「节点小宝」运行在独立 LXC 容器内（独立 Mount Namespace），容器内的挂载对宿主机的 `httpd` 隐形，导致重启后前端 UI 补丁必然回弹。而「玩辰插件」（`owdpts`）的守护进程 `owdplugind`（PID 1894，PPID 825）**直接运行在宿主机的全局根命名空间**中，具备执行全局 `mount --bind` 与配置 `iptables`/`ip6tables` 的最高特权。
+2. **「插件开关」三合一原生联动**：
+   将原厂 Tab 2 改造成**「插件开关」**，内部拆分出三个独立开关并由 `:4022` 宿主 API 统一持久化与实时热切换：
+   - **IPTV**：控制播放列表、EPG 与 RTSP/UDP 组播代理启停，开启后提供设置页面直达链接；
+   - **SmartDNS**：控制 `smartdns`（`:6053` UDP+TCP 监听，多上游 UDP/DoT 测速优选）及 `br0` DNS 透明重定向（含 `ip6tables` 快速 REJECT 防 IPv6 DNS 绕过），关闭时自动还原原厂 `dnsmasq` 解析；
+   - **anti-AD**：控制是否加载 ~10 万条 anti-AD 广告拦截规则（`anti-ad-for-smartdns.conf`），支持界面手动一键更新及 24 小时后台自动刷新。
+3. **版本防覆盖锁（Version Locking）**：
    固件开机时会自动检测 `/owdptsplugin/bin/owdpts/bin/.version` 是否小于 `/etc/owdpts/bin/.version`（2.3.16）。我们将持久化分区内的版本号锁定为 `99.99.99`，原厂开机解包逻辑自动判定为“最新”，**彻底终身杜绝原厂固件解包覆盖自定义脚本**。
-3. **安全持久化多 Flash 分区协同**：
-   - `/status`（MTD11，5MB JFFS2 rw）：剩余空间 >4MB，存放 548KB 的 `gd-iptv-panel` 二进制、`config.json` 与 `index_patched.html`；
+4. **安全持久化与零闪存磨损架构**：
+   - `/status`（MTD11，5MB JFFS2 rw）：存放 `gd-iptv-panel`（548KB）、压缩版 `smartdns.gz`（~2.1MB）、`smartdns.conf`、控制脚本及 `index_patched.html`；
    - `/owdptsplugin/bin`（MTD10，640KB JFFS2 rw）：存放宿主自启与守护脚本；
-   - `/tmp` 与 `/var`（tmpfs 内存盘）：日志与 PID 运行时写入，**实现日常运行对 NAND Flash 零写入磨损**。
-4. **互不干扰的三权分立**：
+   - `/tmp` 与 `/var/tmp`（tmpfs 内存盘）：`smartdns` 解压运行时程序、约 3MB 的 `anti-ad.conf` 规则、日志与 PID 全部落在内存盘，**实现日常运行对 NAND Flash 零写入磨损**。
+5. **互不干扰的三权分立**：
    - **网易 UU 插件**：位于 `/UUPlugin/`（MTD9），完全独立，分毫不碰；
-   - **IPTV 插件**：接管选项卡 2，由原厂开关原生启停；
-   - **节点小宝**：位于 `/jdxb/`（MTD15），100% 官方原厂 `start.sh` 。
+   - **插件开关（IPTV / SmartDNS / anti-AD）**：接管选项卡 2，三个功能各自独立开关；
+   - **节点小宝**：位于 `/jdxb/`（MTD15），100% 官方原厂 `start.sh`。
 
 ---
 
 #### 2. 一键极速部署步骤
 
 1. 在电脑端直接双击运行 `一键部署.bat`（或 `python 一键部署.py`）；
-2. 脚本将自动连接路由器 Telnet，完成文件下发、MD5 完整性校验、持久化写入与宿主守护链绑定；
-3. 部署完成后，路由器管理页面（`http://192.168.1.2`）即刻呈现原生「IPTV插件」选项卡，服务自启并开始监听 `:4022` 端口。
+2. 脚本将自动获取最新 ARM64 二进制与 SmartDNS，连接路由器 Telnet 完成下发、MD5 完整性校验、持久化写入与宿主守护链绑定；
+3. 部署完成后，打开路由器管理页面（应用 -> 插件 -> **插件开关**），即可独立控制 **IPTV**、**SmartDNS** 与 **anti-AD** 三个开关。
 
 #### 3. 路由器固件重置后的快速恢复
 
@@ -161,9 +168,11 @@ gd-iptv-panel [选项]
 | POST | `/api/config` | ✅ | 保存配置 |
 | GET | `/api/status` | ✅ | 服务状态与基础统计 |
 | POST | `/api/test` | ✅ | 测试 IPTV 认证并返回频道数 |
-| GET | `/api/plugin/state` | ❌ | 供路由器原生管理页查询开关状态 |
-| POST | `/api/plugin/enable`| ❌ | 供路由器原生管理页提交开启 |
-| POST | `/api/plugin/disable`| ❌ | 供路由器原生管理页提交关闭 |
+| GET | `/api/plugin/state` | ❌ | 供路由器原生管理页查询三开关与服务状态 |
+| POST | `/api/plugin/services` | ❌ | 供路由器原生管理页提交 IPTV / SmartDNS / anti-AD 开关 |
+| POST | `/api/plugin/antiad-update` | ❌ | 后台触发刷新 anti-AD 去广告规则 |
+| POST | `/api/plugin/enable`| ❌ | 供路由器原生管理页提交开启 IPTV（兼容接口） |
+| POST | `/api/plugin/disable`| ❌ | 供路由器原生管理页提交关闭 IPTV（兼容接口） |
 | GET | `/playlist` | ❌ | M3U 播放列表 |
 | GET | `/xmltv` | ❌ | 流式 XMLTV EPG |
 | GET | `/rtsp/{tail}` | ❌ | RTSP 直播/回看代理 |

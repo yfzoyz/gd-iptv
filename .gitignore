@@ -8,3 +8,4 @@ data/
 Thumbs.db
 __pycache__/
 deploy_assets/gd-iptv-panel
+deploy_assets/smartdns.gz
