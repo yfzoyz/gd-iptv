@@ -222,6 +222,8 @@ def ensure_assets():
             "enabled": True,
             "smartdns_enabled": True,
             "antiad_enabled": True,
+            "antiad_url1": "https://anti-ad.net/anti-ad-for-smartdns.conf",
+            "antiad_url2": "https://gh-proxy.com/https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/master/anti-ad-for-smartdns.conf",
             "bind": "0.0.0.0:4022",
             "admin_user": "admin",
             "admin_pass": "admin",

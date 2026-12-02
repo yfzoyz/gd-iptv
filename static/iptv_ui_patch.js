@@ -1,13 +1,19 @@
-// ZTE AX5400 Pro+ 插件开关改造 (Tab 2: 插件开关 -> IPTV / SmartDNS / anti-AD 独立三开关)
+// ZTE AX5400 Pro+ 插件开关改造 (Tab 2: 插件开关 -> IPTV / SmartDNS / anti-AD 独立三开关 + anti-AD 双链接编辑)
 (function() {
   var API_BASE = 'http://' + window.location.hostname + ':4022';
+  var DEFAULT_URL1 = 'https://anti-ad.net/anti-ad-for-smartdns.conf';
+  var DEFAULT_URL2 = 'https://gh-proxy.com/https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/master/anti-ad-for-smartdns.conf';
+
   var uiState = {
     loaded: false,
     loading: false,
     saving: false,
+    urlsEdited: false,
     iptv: true,
     smartdns: true,
     antiad: true,
+    antiad_url1: DEFAULT_URL1,
+    antiad_url2: DEFAULT_URL2,
     smartdns_running: false,
     antiad_rules: 0
   };
@@ -40,6 +46,17 @@
     var link = document.getElementById('iptv-portal-link');
     if (link) {
       link.setAttribute('href', API_BASE);
+    }
+
+    var adUrlsRow = document.getElementById('row-antiad-urls');
+    if (adUrlsRow) {
+      adUrlsRow.style.display = uiState.antiad ? '' : 'none';
+    }
+    if (!uiState.urlsEdited) {
+      var u1 = document.getElementById('inp-antiad-url1');
+      var u2 = document.getElementById('inp-antiad-url2');
+      if (u1 && u1.value !== uiState.antiad_url1) u1.value = uiState.antiad_url1;
+      if (u2 && u2.value !== uiState.antiad_url2) u2.value = uiState.antiad_url2;
     }
 
     var hintSd = document.getElementById('hint-smartdns');
@@ -92,6 +109,17 @@
     }, 4500);
   }
 
+  function syncStateFromResponse(d) {
+    uiState.loaded = true;
+    uiState.iptv = !!(d.iptv_enabled !== undefined ? d.iptv_enabled : d.enabled);
+    uiState.smartdns = !!d.smartdns_enabled;
+    uiState.antiad = !!d.antiad_enabled;
+    if (d.antiad_url1 !== undefined) uiState.antiad_url1 = d.antiad_url1;
+    if (d.antiad_url2 !== undefined) uiState.antiad_url2 = d.antiad_url2;
+    uiState.smartdns_running = !!d.smartdns_running;
+    uiState.antiad_rules = d.antiad_rules || 0;
+  }
+
   function fetchPluginState() {
     if (uiState.loading) return;
     uiState.loading = true;
@@ -99,12 +127,7 @@
       .then(function(r) { return r.json(); })
       .then(function(d) {
         if (d && d.ok) {
-          uiState.loaded = true;
-          uiState.iptv = !!(d.iptv_enabled !== undefined ? d.iptv_enabled : d.enabled);
-          uiState.smartdns = !!d.smartdns_enabled;
-          uiState.antiad = !!d.antiad_enabled;
-          uiState.smartdns_running = !!d.smartdns_running;
-          uiState.antiad_rules = d.antiad_rules || 0;
+          syncStateFromResponse(d);
           updatePanelView();
           schedulePollIfPending();
         }
@@ -145,11 +168,19 @@
     return item;
   }
 
+  function readInputUrls() {
+    var u1 = document.getElementById('inp-antiad-url1');
+    var u2 = document.getElementById('inp-antiad-url2');
+    return {
+      url1: u1 ? u1.value.trim() : uiState.antiad_url1,
+      url2: u2 ? u2.value.trim() : uiState.antiad_url2
+    };
+  }
+
   function buildMultiSwitchPanel(form, btnRow) {
     var box = document.createElement('div');
     box.id = 'iptv-multi-panel';
 
-    // 1. IPTV 开关 + 提示栏
     var rowIptv = createSwitchRow('sw-iptv', 'IPTV', null, '');
     var rowIptvAlert = document.createElement('div');
     rowIptvAlert.className = 'el-form-item';
@@ -168,10 +199,7 @@
         '</div>' +
       '</div>';
 
-    // 2. SmartDNS 开关
     var rowSd = createSwitchRow('sw-smartdns', 'SmartDNS', 'hint-smartdns', '');
-
-    // 3. anti-AD 开关
     var rowAd = createSwitchRow(
       'sw-antiad',
       'anti-AD',
@@ -179,7 +207,27 @@
       '<a href="javascript:void(0)" id="btn-antiad-update" class="text-blue text-href" style="margin-left:10px;font-size:12px;display:none;">立即更新规则</a>'
     );
 
-    // 4. 提交结果提示容器
+    var rowAdUrls = document.createElement('div');
+    rowAdUrls.className = 'el-form-item';
+    rowAdUrls.id = 'row-antiad-urls';
+    rowAdUrls.innerHTML =
+      '<div class="el-form-item__content">' +
+        '<div role="alert" class="el-alert el-alert--info is-light" style="display:block;padding:10px 14px;background:#f4f8ff;border:1px solid #d9ecff;">' +
+          '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">' +
+            '<span style="font-size:12px;color:#606266;white-space:nowrap;min-width:56px;">规则链接 1</span>' +
+            '<div class="el-input el-input--small" style="flex:1;">' +
+              '<input id="inp-antiad-url1" type="text" autocomplete="off" placeholder="主用 anti-AD 规则链接" class="el-input__inner" style="height:30px;line-height:30px;font-size:12px;">' +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;gap:8px;">' +
+            '<span style="font-size:12px;color:#606266;white-space:nowrap;min-width:56px;">规则链接 2</span>' +
+            '<div class="el-input el-input--small" style="flex:1;">' +
+              '<input id="inp-antiad-url2" type="text" autocomplete="off" placeholder="备用 anti-AD 规则链接" class="el-input__inner" style="height:30px;line-height:30px;font-size:12px;">' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
     var msgRow = document.createElement('div');
     msgRow.className = 'el-form-item';
     msgRow.id = 'plugin-submit-msg';
@@ -189,6 +237,7 @@
     box.appendChild(rowIptvAlert);
     box.appendChild(rowSd);
     box.appendChild(rowAd);
+    box.appendChild(rowAdUrls);
     box.appendChild(msgRow);
 
     if (btnRow) {
@@ -212,15 +261,34 @@
       uiState.antiad = !uiState.antiad;
       updatePanelView();
     });
+
+    ['inp-antiad-url1', 'inp-antiad-url2'].forEach(function(id) {
+      document.getElementById(id).addEventListener('input', function() {
+        uiState.urlsEdited = true;
+      });
+    });
+
     document.getElementById('btn-antiad-update').addEventListener('click', function(e) {
       e.preventDefault();
       var btn = e.currentTarget;
       btn.textContent = '更新中...';
-      fetch(API_BASE + '/api/plugin/antiad-update', { method: 'POST' })
+      var urls = readInputUrls();
+      fetch(API_BASE + '/api/plugin/services', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          antiad_url1: urls.url1,
+          antiad_url2: urls.url2
+        })
+      })
+        .then(function() {
+          uiState.urlsEdited = false;
+          return fetch(API_BASE + '/api/plugin/antiad-update', { method: 'POST' });
+        })
         .then(function(r) { return r.json(); })
         .then(function() {
-          showSubmitBanner(true, '已在后台启动 anti-AD 规则更新，约 5~10 秒后自动生效。');
-          setTimeout(fetchPluginState, 4000);
+          showSubmitBanner(true, '已保存链接并在后台启动 anti-AD 规则更新，约 5~10 秒后自动生效。');
+          setTimeout(fetchPluginState, 5000);
         })
         .catch(function() {
           showSubmitBanner(false, '触发规则更新失败，请检查 :4022 服务状态。');
@@ -235,7 +303,6 @@
   }
 
   function applyPluginPatch() {
-    // 1. Rename Tab 2 from "玩辰插件" to "插件开关"
     var tab = document.getElementById('tab-OWDplugin');
     if (tab) {
       for (var i = 0; i < tab.childNodes.length; i++) {
@@ -251,14 +318,12 @@
       }
     }
 
-    // 2. Transform pane-OWDplugin into unified 3-switch control panel
     var pane = document.getElementById('pane-OWDplugin');
     if (!pane) return;
     var form = pane.querySelector('form.el-form');
     if (!form) return;
 
     var btnRow = form.querySelector('.el-form-item.btnRow');
-    // Hide Vue's original OwdStatus switch & alert rows, keeping our panel and btnRow visible
     var children = form.children;
     for (var j = 0; j < children.length; j++) {
       var ch = children[j];
@@ -273,7 +338,6 @@
       buildMultiSwitchPanel(form, btnRow);
     }
 
-    // Hook Submit button once
     if (btnRow) {
       var submitBtn = btnRow.querySelector('button');
       if (submitBtn && !submitBtn.__multi_hooked) {
@@ -287,24 +351,23 @@
           var oldTxt = span ? span.textContent : '提交';
           if (span) span.textContent = '提交中...';
 
+          var urls = readInputUrls();
           fetch(API_BASE + '/api/plugin/services', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               iptv: uiState.iptv,
               smartdns: uiState.smartdns,
-              antiad: uiState.antiad
+              antiad: uiState.antiad,
+              antiad_url1: urls.url1,
+              antiad_url2: urls.url2
             })
           })
           .then(function(r) { return r.json(); })
           .then(function(d) {
             if (d && d.ok) {
-              uiState.loaded = true;
-              uiState.iptv = !!(d.iptv_enabled !== undefined ? d.iptv_enabled : d.enabled);
-              uiState.smartdns = !!d.smartdns_enabled;
-              uiState.antiad = !!d.antiad_enabled;
-              uiState.smartdns_running = !!d.smartdns_running;
-              uiState.antiad_rules = d.antiad_rules || 0;
+              uiState.urlsEdited = false;
+              syncStateFromResponse(d);
               updatePanelView();
               showSubmitBanner(true, '配置已保存并立即生效！');
               schedulePollIfPending();

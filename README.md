@@ -80,7 +80,7 @@ flowchart TD
    将原厂 Tab 2 改造成**「插件开关」**，内部拆分出三个独立开关并由 `:4022` 宿主 API 统一持久化与实时热切换：
    - **IPTV**：控制播放列表、EPG 与 RTSP/UDP 组播代理启停，开启后提供设置页面直达链接；
    - **SmartDNS**：控制 `smartdns`（`:6053` UDP+TCP 监听，多上游 UDP/DoT 测速优选）及 `br0` DNS 透明重定向（含 `ip6tables` 快速 REJECT 防 IPv6 DNS 绕过），关闭时自动还原原厂 `dnsmasq` 解析；
-   - **anti-AD**：控制是否加载 ~10 万条 anti-AD 广告拦截规则（`anti-ad-for-smartdns.conf`），支持界面手动一键更新及 24 小时后台自动刷新。
+   - **anti-AD**：控制是否加载 ~10 万条 anti-AD 广告拦截规则（`anti-ad-for-smartdns.conf`），开关下方直接支持自定义并保存 2 个规则订阅链接（主用/备用），支持界面手动一键更新及 24 小时后台自动刷新。
 3. **版本防覆盖锁（Version Locking）**：
    固件开机时会自动检测 `/owdptsplugin/bin/owdpts/bin/.version` 是否小于 `/etc/owdpts/bin/.version`（2.3.16）。我们将持久化分区内的版本号锁定为 `99.99.99`，原厂开机解包逻辑自动判定为“最新”，**彻底终身杜绝原厂固件解包覆盖自定义脚本**。
 4. **安全持久化与零闪存磨损架构**：
