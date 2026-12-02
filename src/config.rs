@@ -13,6 +13,12 @@ pub struct Config {
     #[serde(default = "default_true")]
     pub antiad_enabled: bool,
 
+    #[serde(default = "default_antiad_url1")]
+    pub antiad_url1: String,
+
+    #[serde(default = "default_antiad_url2")]
+    pub antiad_url2: String,
+
     #[serde(default = "default_bind")]
     pub bind: String,
 
@@ -115,6 +121,12 @@ fn default_admin_pass() -> String {
 fn default_true() -> bool {
     true
 }
+fn default_antiad_url1() -> String {
+    "https://anti-ad.net/anti-ad-for-smartdns.conf".to_string()
+}
+fn default_antiad_url2() -> String {
+    "https://gh-proxy.com/https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/master/anti-ad-for-smartdns.conf".to_string()
+}
 fn default_playseek() -> String {
     "${(b)yyyyMMddHHmmss}-${(e)yyyyMMddHHmmss}".to_string()
 }
@@ -137,6 +149,8 @@ impl Config {
 
     /// 清理字段首尾空白，避免 Web 表单粘贴引入隐形空格
     pub fn sanitize(&mut self) {
+        self.antiad_url1 = self.antiad_url1.trim().to_string();
+        self.antiad_url2 = self.antiad_url2.trim().to_string();
         self.admin_user = self.admin_user.trim().to_string();
         self.iptv.user = self.iptv.user.trim().to_string();
         self.iptv.mac = self.iptv.mac.trim().to_string();
@@ -199,6 +213,8 @@ impl Default for Config {
             enabled: true,
             smartdns_enabled: true,
             antiad_enabled: true,
+            antiad_url1: default_antiad_url1(),
+            antiad_url2: default_antiad_url2(),
             bind: default_bind(),
             admin_user: default_admin_user(),
             admin_pass: default_admin_pass(),

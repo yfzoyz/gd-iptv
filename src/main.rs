@@ -311,6 +311,8 @@ struct PluginServicesPayload {
     iptv: Option<bool>,
     smartdns: Option<bool>,
     antiad: Option<bool>,
+    antiad_url1: Option<String>,
+    antiad_url2: Option<String>,
 }
 
 fn is_smartdns_running() -> bool {
@@ -361,6 +363,8 @@ fn plugin_state_json(cfg: &Config) -> serde_json::Value {
         "iptv_enabled": cfg.enabled,
         "smartdns_enabled": cfg.smartdns_enabled,
         "antiad_enabled": cfg.antiad_enabled,
+        "antiad_url1": cfg.antiad_url1,
+        "antiad_url2": cfg.antiad_url2,
         "smartdns_running": is_smartdns_running(),
         "antiad_rules": count_antiad_rules(),
         "version": VERSION
@@ -485,6 +489,7 @@ async fn handle_request(
                 }
             };
             let mut new_cfg = cfg.clone();
+            let mut urls_changed = false;
             if let Some(v) = payload.iptv {
                 new_cfg.enabled = v;
             }
@@ -493,6 +498,20 @@ async fn handle_request(
             }
             if let Some(v) = payload.antiad {
                 new_cfg.antiad_enabled = v;
+            }
+            if let Some(u1) = payload.antiad_url1 {
+                let t = u1.trim().to_string();
+                if t != new_cfg.antiad_url1 {
+                    new_cfg.antiad_url1 = t;
+                    urls_changed = true;
+                }
+            }
+            if let Some(u2) = payload.antiad_url2 {
+                let t = u2.trim().to_string();
+                if t != new_cfg.antiad_url2 {
+                    new_cfg.antiad_url2 = t;
+                    urls_changed = true;
+                }
             }
             if let Err(e) = new_cfg.save(&state.config_path) {
                 return Ok(resp_json(
@@ -506,6 +525,9 @@ async fn handle_request(
                 new_cfg.enabled, new_cfg.smartdns_enabled, new_cfg.antiad_enabled
             );
             apply_smartdns_ctrl(new_cfg.smartdns_enabled, new_cfg.antiad_enabled).await;
+            if urls_changed && new_cfg.smartdns_enabled && new_cfg.antiad_enabled {
+                trigger_antiad_update_bg();
+            }
             resp_json(StatusCode::OK, &plugin_state_json(&new_cfg))
         }
 
@@ -623,6 +645,8 @@ async fn handle_request(
                 cfg.enabled = old.enabled;
                 cfg.smartdns_enabled = old.smartdns_enabled;
                 cfg.antiad_enabled = old.antiad_enabled;
+                cfg.antiad_url1 = old.antiad_url1.clone();
+                cfg.antiad_url2 = old.antiad_url2.clone();
                 if cfg.admin_user.is_empty() {
                     cfg.admin_user = old.admin_user.clone();
                 }
