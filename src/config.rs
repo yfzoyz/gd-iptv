@@ -7,6 +7,12 @@ pub struct Config {
     #[serde(default = "default_true")]
     pub enabled: bool,
 
+    #[serde(default = "default_true")]
+    pub smartdns_enabled: bool,
+
+    #[serde(default = "default_true")]
+    pub antiad_enabled: bool,
+
     #[serde(default = "default_bind")]
     pub bind: String,
 
@@ -191,6 +197,8 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             enabled: true,
+            smartdns_enabled: true,
+            antiad_enabled: true,
             bind: default_bind(),
             admin_user: default_admin_user(),
             admin_pass: default_admin_pass(),

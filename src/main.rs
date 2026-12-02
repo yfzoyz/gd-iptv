@@ -306,6 +306,93 @@ struct LoginResponse {
     token: String,
 }
 
+#[derive(Deserialize)]
+struct PluginServicesPayload {
+    iptv: Option<bool>,
+    smartdns: Option<bool>,
+    antiad: Option<bool>,
+}
+
+fn is_smartdns_running() -> bool {
+    if let Ok(pid_str) = std::fs::read_to_string("/tmp/smartdns.pid") {
+        let pid = pid_str.trim();
+        if !pid.is_empty()
+            && matches!(
+                std::fs::read_to_string(format!("/proc/{pid}/comm")),
+                Ok(c) if c.contains("smartdns")
+            )
+        {
+            return true;
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir("/proc") {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let s = name.to_string_lossy();
+            if s.bytes().all(|b| b.is_ascii_digit())
+                && matches!(
+                    std::fs::read_to_string(entry.path().join("comm")),
+                    Ok(c) if c.trim() == "smartdns"
+                )
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn count_antiad_rules() -> usize {
+    let Ok(file) = std::fs::File::open("/var/tmp/smartdns/anti-ad.conf") else {
+        return 0;
+    };
+    use std::io::{BufRead, BufReader};
+    BufReader::new(file)
+        .lines()
+        .map_while(Result::ok)
+        .filter(|l| l.starts_with("address "))
+        .count()
+}
+
+fn plugin_state_json(cfg: &Config) -> serde_json::Value {
+    serde_json::json!({
+        "ok": true,
+        "enabled": cfg.enabled,
+        "iptv_enabled": cfg.enabled,
+        "smartdns_enabled": cfg.smartdns_enabled,
+        "antiad_enabled": cfg.antiad_enabled,
+        "smartdns_running": is_smartdns_running(),
+        "antiad_rules": count_antiad_rules(),
+        "version": VERSION
+    })
+}
+
+async fn apply_smartdns_ctrl(smartdns_enabled: bool, antiad_enabled: bool) {
+    let ctrl = "/status/smartdns/ctrl.sh";
+    if !std::path::Path::new(ctrl).exists() {
+        return;
+    }
+    let s_arg = if smartdns_enabled { "1" } else { "0" };
+    let a_arg = if antiad_enabled { "1" } else { "0" };
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = std::process::Command::new("/bin/sh")
+            .args([ctrl, "apply", s_arg, a_arg])
+            .status();
+    })
+    .await;
+}
+
+fn trigger_antiad_update_bg() {
+    let script = "/status/smartdns/update_adblock.sh";
+    if std::path::Path::new(script).exists() {
+        let _ = std::process::Command::new("/bin/sh")
+            .arg(script)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+    }
+}
+
 async fn handle_request(
     state: Arc<AppState>,
     req: Request<Incoming>,
@@ -332,6 +419,9 @@ async fn handle_request(
     if !cfg.enabled {
         let is_state_query = path == "/api/plugin/state"
             || path == "/api/plugin/enable"
+            || path == "/api/plugin/disable"
+            || path == "/api/plugin/services"
+            || path == "/api/plugin/antiad-update"
             || path == "/favicon.ico";
         if !is_state_query {
             if path == "/" || path == "/index.html" {
@@ -358,8 +448,8 @@ async fn handle_request(
   </div>
   <div class="badge">已在路由器后台关闭</div>
   <h2>IPTV 插件当前处于停用状态</h2>
-  <p>您已在路由器管理后台「应用 → 插件 → IPTV插件」关闭了此插件。<br>在此状态下，已自动暂停播放列表、EPG 以及组播/RTSP 串流代理服务，以释放系统内存与带宽。</p>
-  <div class="footer">如需使用，请前往路由器管理后台开启开关并点击「提交」。</div>
+  <p>您已在路由器管理后台「应用 → 插件 → 插件开关」关闭了 IPTV 开关。<br>在此状态下，已自动暂停播放列表、EPG 以及组播/RTSP 串流代理服务，以释放系统内存与带宽。</p>
+  <div class="footer">如需使用，请前往路由器管理后台开启 IPTV 开关并点击「提交」。</div>
 </div>
 </body>
 </html>"#;
@@ -372,22 +462,60 @@ async fn handle_request(
             }
             return Ok(resp_text(
                 StatusCode::SERVICE_UNAVAILABLE,
-                "IPTV 插件当前处于关闭状态。如需使用，请前往路由器管理后台「应用 → 插件 → IPTV插件」开启并点击提交。",
+                "IPTV 当前处于关闭状态。如需使用，请前往路由器管理后台「应用 → 插件 → 插件开关」开启 IPTV 并点击提交。",
             ));
         }
     }
 
     let resp = match (method, path.as_str()) {
-        // API: 插件状态查询 (供路由器管理页 1:1 开关同步状态)
+        // API: 插件状态查询 (供路由器管理页三开关状态同步)
         (Method::GET, "/api/plugin/state") => {
-            resp_json(StatusCode::OK, &serde_json::json!({
-                "ok": true,
-                "enabled": cfg.enabled,
-                "version": VERSION
-            }))
+            resp_json(StatusCode::OK, &plugin_state_json(&cfg))
         }
 
-        // API: 开启插件 (供路由器前端 1:1 开关提交时调用)
+        // API: 统一配置三开关 (IPTV / SmartDNS / anti-AD)
+        (Method::POST, "/api/plugin/services") => {
+            let payload = match read_json_body::<PluginServicesPayload>(req).await {
+                Ok(p) => p,
+                Err(e) => {
+                    return Ok(resp_json(
+                        StatusCode::BAD_REQUEST,
+                        &serde_json::json!({ "ok": false, "error": e }),
+                    ));
+                }
+            };
+            let mut new_cfg = cfg.clone();
+            if let Some(v) = payload.iptv {
+                new_cfg.enabled = v;
+            }
+            if let Some(v) = payload.smartdns {
+                new_cfg.smartdns_enabled = v;
+            }
+            if let Some(v) = payload.antiad {
+                new_cfg.antiad_enabled = v;
+            }
+            if let Err(e) = new_cfg.save(&state.config_path) {
+                return Ok(resp_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    &serde_json::json!({ "ok": false, "error": e.to_string() }),
+                ));
+            }
+            *state.config.write().unwrap_or_else(|e| e.into_inner()) = new_cfg.clone();
+            info!(
+                "[Plugin-Services] 状态更新: iptv={}, smartdns={}, antiad={}",
+                new_cfg.enabled, new_cfg.smartdns_enabled, new_cfg.antiad_enabled
+            );
+            apply_smartdns_ctrl(new_cfg.smartdns_enabled, new_cfg.antiad_enabled).await;
+            resp_json(StatusCode::OK, &plugin_state_json(&new_cfg))
+        }
+
+        // API: 手动触发更新 anti-AD 规则
+        (Method::POST, "/api/plugin/antiad-update") => {
+            trigger_antiad_update_bg();
+            resp_json(StatusCode::OK, &serde_json::json!({ "ok": true, "message": "已触发后台更新 anti-AD 规则" }))
+        }
+
+        // API: 开启插件 (兼容旧接口)
         (Method::POST, "/api/plugin/enable") => {
             let mut new_cfg = cfg.clone();
             new_cfg.enabled = true;
@@ -397,7 +525,7 @@ async fn handle_request(
             resp_json(StatusCode::OK, &serde_json::json!({ "ok": true, "enabled": true }))
         }
 
-        // API: 关闭插件 (供路由器前端 1:1 开关提交时调用)
+        // API: 关闭插件 (兼容旧接口)
         (Method::POST, "/api/plugin/disable") => {
             let mut new_cfg = cfg.clone();
             new_cfg.enabled = false;
@@ -490,8 +618,11 @@ async fn handle_request(
             cfg.sanitize();
             let creds_changed = {
                 let old = state.config.read().unwrap_or_else(|e| e.into_inner());
-                // bind 只在启动时生效，不允许运行时修改
+                // bind 与插件开关状态不由 IPTV 表单修改
                 cfg.bind = old.bind.clone();
+                cfg.enabled = old.enabled;
+                cfg.smartdns_enabled = old.smartdns_enabled;
+                cfg.antiad_enabled = old.antiad_enabled;
                 if cfg.admin_user.is_empty() {
                     cfg.admin_user = old.admin_user.clone();
                 }
